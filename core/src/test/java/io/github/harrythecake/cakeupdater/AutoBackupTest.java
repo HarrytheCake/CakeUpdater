@@ -92,6 +92,33 @@ class AutoBackupTest {
 	}
 
 	@Test
+	void pruningKeepsTheBackupOfAScheduledRestore() throws IOException {
+		gameFolder();
+		Backups backups = new Backups(game);
+		backups.setKeepAuto(2);
+		write("config/some-mod.json", "{\"n\": 0}");
+		Backups.Backup first = backups.autoBackup();
+		backups.scheduleConfigRestore(first.name());
+		for (int i = 1; i < 4; i++) {
+			write("config/some-mod.json", "{\"n\": " + i + "}");
+			assertNotNull(backups.autoBackup());
+		}
+		assertTrue(backups.list().stream().anyMatch(b -> b.name().equals(first.name())), "the scheduled one stays");
+		assertTrue(backups.applyPendingConfigRestore(5) > 0);
+		assertEquals("{\"n\": 0}", Files.readString(game.resolve("config/some-mod.json")));
+		assertFalse(backups.list().stream().anyMatch(b -> b.name().equals(first.name())), "pruned once restored");
+
+		// Same for a "restore" backup: server-list restores must not prune the one a config restore points to.
+		Backups.Backup restoreBackup = backups.list().stream().filter(b -> b.kind().equals("restore")).findFirst().orElseThrow();
+		backups.scheduleConfigRestore(restoreBackup.name());
+		backups.restoreServers(backups.list().stream().filter(Backups.Backup::hasServers).findFirst().orElseThrow().name(), 1);
+		assertTrue(backups.list().stream().anyMatch(b -> b.name().equals(restoreBackup.name())), "scheduled restore backup stays");
+		assertTrue(backups.applyPendingConfigRestore(1) > 0);
+		assertEquals("{\"n\": 3}", Files.readString(game.resolve("config/some-mod.json")));
+		assertFalse(backups.list().stream().anyMatch(b -> b.name().equals(restoreBackup.name())), "pruned once restored");
+	}
+
+	@Test
 	void namesSortByAgeWithTwoDigitSuffixes() {
 		List<String> names = new java.util.ArrayList<>(List.of("2026-11-12_18-00-00_10", "2026-11-12_18-00-01",
 				"2026-11-12_18-00-00", "2026-11-12_18-00-00_9", "2026-11-12_18-00-00_2"));

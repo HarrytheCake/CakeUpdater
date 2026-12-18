@@ -369,6 +369,7 @@ final class Backups {
 		Path src = root().resolve(name);
 		List<String> files = restorable(src);
 		if (files.isEmpty()) {
+			LOG.warn("Config restore from backup {} skipped: it holds no files any more", name);
 			Files.delete(root().resolve(PENDING));
 			return -1;
 		}
@@ -513,9 +514,12 @@ final class Backups {
 	}
 
 	private void pruneKind(String kind, int keep) {
+		String pending = pendingConfigRestore(); // still needed when the game closes
 		List<Backup> ofKind = list().stream().filter(b -> b.kind().equals(kind)).toList();
 		for (Backup old : ofKind.subList(Math.min(Math.max(keep, 1), ofKind.size()), ofKind.size())) {
-			deleteTree(root().resolve(old.name()));
+			if (!old.name().equals(pending)) {
+				deleteTree(root().resolve(old.name()));
+			}
 		}
 	}
 

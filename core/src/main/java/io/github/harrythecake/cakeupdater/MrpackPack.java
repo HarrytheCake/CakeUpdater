@@ -204,10 +204,17 @@ final class MrpackPack {
 	}
 
 	private static byte[] get(String url, String userAgent) throws IOException, InterruptedException {
+		HttpRequest request;
+		try {
+			URI uri = URI.create(url.trim().replace(" ", "%20")); // linked file names may hold spaces
+			request = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5))
+					.header("User-Agent", userAgent).GET().build();
+		} catch (IllegalArgumentException e) {
+			throw new IOException("bad address: " + url, e);
+		}
 		HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
 				.followRedirects(HttpClient.Redirect.NORMAL).build();
-		HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(5))
-				.header("User-Agent", userAgent).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+		HttpResponse<byte[]> r = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
 		if (r.statusCode() != 200) {
 			throw new IOException("HTTP " + r.statusCode() + " from " + url);
 		}
