@@ -58,7 +58,10 @@ final class ResourcePackUpdater {
 															 JsonObject installedBySha1) {
 		List<CompletableFuture<Pending>> checks = new ArrayList<>();
 		for (Config.ResourcePack pack : packs) {
-			checks.add(checkOne(pack, hashes, installedBySha1));
+			checks.add(checkOne(pack, hashes, installedBySha1).exceptionally(e -> {
+				CakeUpdater.LOGGER.warn("Resource pack update check failed for {}: {}", pack.modrinthProject, e.toString());
+				return null; // the other packs are still checked
+			}));
 		}
 		return CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new))
 				.thenApply(v -> checks.stream().map(CompletableFuture::join).filter(p -> p != null).toList());

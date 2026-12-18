@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -161,6 +162,43 @@ class ModrinthUpdateTest {
 			assertEquals(1, hits.get(), "only the changed linked file is downloaded");
 		} finally {
 			server.stop(0);
+		}
+	}
+
+	@Test
+	void linkedFileNameWithASpaceIsDownloaded() throws Exception {
+		byte[] art = b("big art");
+		List<String> paths = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", ex -> {
+			paths.add(ex.getRequestURI().getPath());
+			ex.sendResponseHeaders(200, art.length);
+			ex.getResponseBody().write(art);
+			ex.close();
+		});
+		server.start();
+		try {
+			String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+			Map<String, byte[]> entries = new LinkedHashMap<>();
+			entries.put(MrpackPack.PACKWIZ + "pack.toml", b("name = \"P\"\n"));
+			entries.put(MrpackPack.TSV, b("resourcepacks/My Art 1.0.zip\t" + sha256(art) + "\turl:" + base + "My Art 1.0.zip\n"));
+			Path pack = MrpackPack.rebuild(zip(entries), tmp.resolve("game"), tmp.resolve("work"), "test");
+			assertArrayEquals(art, Files.readAllBytes(pack.getParent().resolve("resourcepacks/My Art 1.0.zip")));
+			assertEquals(List.of("/My Art 1.0.zip"), paths);
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void badLinkedAddressThrowsIoException() throws Exception {
+		for (String badUrl : List.of("https://example.org/a<b.zip", "not-a-url", "ftp://example.org/a.zip")) {
+			Map<String, byte[]> entries = new LinkedHashMap<>();
+			entries.put(MrpackPack.PACKWIZ + "pack.toml", b("name = \"P\"\n"));
+			entries.put(MrpackPack.TSV, b("resourcepacks/a.zip\t" + sha256(b("x")) + "\turl:" + badUrl + "\n"));
+			IOException e = assertThrows(IOException.class,
+					() -> MrpackPack.rebuild(zip(entries), tmp.resolve("game"), tmp.resolve("work-bad"), "test"));
+			assertTrue(e.getMessage().contains("bad address"), badUrl + ": " + e.getMessage());
 		}
 	}
 
